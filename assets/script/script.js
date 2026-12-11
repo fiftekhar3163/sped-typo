@@ -91,14 +91,20 @@ const words = [
   "window",
 ];
 
+const GAME_SECONDS = 20;
+const MAX_SCORES = 10;
+const STORAGE_KEY = "highScores";
+
 class Score {
   #date;
   #hits;
+  #wpm;
   #percentage;
 
-  constructor(date, hits, percentage) {
+  constructor(date, hits, wpm, percentage) {
     this.#date = date;
     this.#hits = hits;
+    this.#wpm = wpm;
     this.#percentage = percentage;
   }
 
@@ -110,16 +116,32 @@ class Score {
     return this.#hits;
   }
 
+  get wpm() {
+    return this.#wpm;
+  }
+
   get percentage() {
     return this.#percentage;
   }
+
+  // Private fields are skipped by JSON.stringify, so spell them out.
+  toJSON() {
+    return {
+      date: this.#date,
+      hits: this.#hits,
+      wpm: this.#wpm,
+      percentage: this.#percentage,
+    };
+  }
 }
 
-let currentWordIndex = 0;
+let currentWord = "";
 let hits = 0;
+let keystrokes = 0;
+let correctKeystrokes = 0;
 let timer;
+let seconds = GAME_SECONDS;
 let isPlaying = false;
-let gameScores = [];
 
 const wordDisplay = document.getElementById("word");
 const userInput = document.getElementById("user-input");
@@ -128,87 +150,103 @@ const startBtn = document.getElementById("start-btn");
 const scoreDisplay = document.getElementById("score");
 const popup = document.getElementById("popup");
 const closeBtn = document.getElementById("closePopup");
+const playAgainBtn = document.getElementById("play-again-btn");
+const clearScoresBtn = document.getElementById("clear-scores-btn");
 
 const popupDate = document.getElementById("popup-date");
 const popupHits = document.getElementById("popup-hits");
+const popupWpm = document.getElementById("popup-wpm");
 const popupPercentage = document.getElementById("popup-percentage");
 
 const buttonSound = new Audio("./assets/audio/button-click.wav");
 const pingSound = new Audio("./assets/audio/ping-sound.mp3");
-const backgroundSound = new Audio("./assets/audio/bg.wav");
+let backgroundSound = null; // large file, so it's only loaded when a game starts
 
 const highScoresList = document.getElementById("highScoresList");
 
-function updateHighScore() {
-  const previousScores = localStorage.getItem("highScores");
-  if (!previousScores) {
-    const noGameBefore = `No games have been played`;
-    highScoresList.innerHTML = `<li>${noGameBefore}</li>`;
-  } else {
-    const scoreArr = JSON.parse(previousScores);
-    highScoresList.innerHTML = "";
-    scoreArr.map((p, ind) => {
-      const gameId = ind + 1;
-      const gameHits = p.hits;
-      const gamePercentage = p.percentage;
-      const li = document.createElement("li");
-      li.className = "highScoresItem";
-      li.innerHTML = `<span>#${gameId}</span> <span>${gameHits} words</span><span> ${gamePercentage}</span>`;
-      //append to highScoresList
-      highScoresList.appendChild(li);
-    });
+function playSound(sound) {
+  sound.currentTime = 0;
+  sound.play().catch(() => {});
+}
+
+function loadScores() {
+  try {
+    const scores = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    return Array.isArray(scores) ? scores : [];
+  } catch {
+    return [];
   }
 }
 
-//disable the input
-userInput.disabled = true;
+function updateHighScore() {
+  const scoreArr = loadScores();
+  highScoresList.innerHTML = "";
+  if (scoreArr.length === 0) {
+    const li = document.createElement("li");
+    li.className = "no-scores";
+    li.textContent = "No games have been played";
+    highScoresList.appendChild(li);
+    clearScoresBtn.hidden = true;
+    return;
+  }
+  clearScoresBtn.hidden = false;
+  scoreArr.forEach((p, ind) => {
+    const li = document.createElement("li");
+    li.className = "highScoresItem";
+    const wpm = p.wpm ?? p.hits * (60 / GAME_SECONDS);
+    li.innerHTML = `<span>#${ind + 1}</span><span>${p.hits} words</span><span>${wpm} wpm</span><span class="muted">${p.date ?? ""}</span>`;
+    highScoresList.appendChild(li);
+  });
+}
 
-updateHighScore();
+function randomWord() {
+  let next;
+  do {
+    next = words[Math.floor(Math.random() * words.length)];
+  } while (next === currentWord);
+  return next;
+}
 
-// Function to start the game
+function resetRound() {
+  clearInterval(timer);
+  hits = 0;
+  keystrokes = 0;
+  correctKeystrokes = 0;
+  seconds = GAME_SECONDS;
+  timerDisplay.textContent = seconds;
+  scoreDisplay.textContent = "Hits: 0";
+  userInput.value = "";
+  userInput.classList.remove("typo");
+}
+
+// Start a new game, or restart one that's running (a restart isn't saved).
 function startGame() {
-  backgroundSound.loop = true;
-  backgroundSound.volume = 0.3;
-  setTimeout(function () {
-    backgroundSound.play();
-  }, 1000);
-  buttonSound.play();
-  const max = 90;
-  const min = 0;
-  currentWordIndex = Math.floor(Math.random() * (max - min + 1)) + min;
+  playSound(buttonSound);
+  popup.style.display = "none";
+  resetRound();
 
-  //focus to input;
+  if (!backgroundSound) {
+    backgroundSound = new Audio("./assets/audio/bg.wav");
+    backgroundSound.loop = true;
+    backgroundSound.volume = 0.3;
+  }
+  backgroundSound.play().catch(() => {});
+
+  isPlaying = true;
+  startBtn.textContent = "Restart";
   userInput.disabled = false;
   userInput.focus();
 
-  if (!isPlaying) {
-    isPlaying = true;
-    startBtn.textContent = "Restart";
-    // Start the timer
-    let seconds = 20;
-    timer = setInterval(() => {
-      seconds--;
-      timerDisplay.textContent = seconds;
-      if (seconds === 0) {
-        endGame();
-      }
-    }, 1000);
+  currentWord = randomWord();
+  showWord(currentWord);
 
-    // Display the first word
-    showWord(words[currentWordIndex]);
-
-    // Check input
-    userInput.addEventListener("input", checkInput);
-  } else {
-    //restart the game
-    buttonSound.play();
-    clearInterval(timer);
-    isPlaying = false;
-    startBtn.disabled = false;
-    startBtn.textContent = "Start";
-    userInput.removeEventListener("input", checkInput);
-    endGame();
-  }
+  timer = setInterval(() => {
+    seconds--;
+    timerDisplay.textContent = seconds;
+    if (seconds <= 0) {
+      endGame();
+    }
+  }, 1000);
 }
 
 // Function to show a word
@@ -216,24 +254,30 @@ function showWord(word) {
   wordDisplay.textContent = word;
 }
 
+// Count keystrokes that keep the input on track, for the accuracy score.
+function trackKeystroke(event) {
+  if (!isPlaying || event.inputType === "deleteContentBackward") return;
+  keystrokes++;
+  const typed = userInput.value.trim().toLowerCase();
+  const onTrack = currentWord.startsWith(typed);
+  if (onTrack) correctKeystrokes++;
+  userInput.classList.toggle("typo", !onTrack);
+}
+
 // Function to check input
-function checkInput() {
+function checkInput(event) {
+  if (!isPlaying) return;
+  trackKeystroke(event);
   const typedWord = userInput.value.trim().toLowerCase();
-  const currentWord = words[currentWordIndex];
 
   if (typedWord === currentWord) {
-    pingSound.play();
+    playSound(pingSound);
     hits++;
     scoreDisplay.textContent = `Hits: ${hits}`;
-    currentWordIndex++;
     userInput.value = "";
-
-    // If all words are typed
-    if (currentWordIndex === words.length) {
-      endGame();
-    } else {
-      showWord(words[currentWordIndex]);
-    }
+    userInput.classList.remove("typo");
+    currentWord = randomWord();
+    showWord(currentWord);
   }
 }
 
@@ -241,69 +285,65 @@ function checkInput() {
 function endGame() {
   clearInterval(timer);
   isPlaying = false;
-  startBtn.disabled = false;
   startBtn.textContent = "Start";
-  userInput.removeEventListener("input", checkInput);
+  if (backgroundSound) backgroundSound.pause();
 
-  // Calculate percentage
-  const percentage = ((hits / words.length) * 100).toFixed(1) + "%";
-
-  // Create Score object
+  const wpm = Math.round(hits * (60 / GAME_SECONDS));
+  const accuracy = keystrokes === 0 ? 0 : (correctKeystrokes / keystrokes) * 100;
+  const percentage = accuracy.toFixed(1) + "%";
   const date = new Date().toLocaleDateString();
-  const score = {
-    hits,
-    date,
-    percentage,
-  };
+  const score = new Score(date, hits, wpm, percentage);
 
-  popupDate.innerText = `Date: ${date}`;
-  popupHits.innerText = `Hits: ${hits}`;
-  popupPercentage.innerText = `Percentage: ${percentage}`;
+  popupDate.textContent = `Date: ${score.date}`;
+  popupHits.textContent = `Hits: ${score.hits}`;
+  popupWpm.textContent = `Speed: ${score.wpm} words per minute`;
+  popupPercentage.textContent = `Accuracy: ${score.percentage}`;
 
-  //pushing score data to array;
-  gameScores.push(score);
-
-  //setting scores into localstorage
-
-  const previousScores = localStorage.getItem("highScores");
-
-  if (previousScores) {
-    const preScoreArr = JSON.parse(previousScores);
-    console.log(preScoreArr, gameScores);
-    //assigning to gameScore array
-    gameScores = [...gameScores, ...preScoreArr]
-      .sort((a, b) => b.hits - a.hits)
-      .splice(0, 9);
-  }
-
-  localStorage.setItem("highScores", JSON.stringify(gameScores));
-
-  //empty the gameScores array
-  gameScores = [];
+  // Keep the 10 best games, most hits first.
+  const scores = [...loadScores(), score.toJSON()]
+    .sort((a, b) => b.hits - a.hits)
+    .slice(0, MAX_SCORES);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(scores));
 
   openPopup();
   updateHighScore();
-
-  // Reset game variables
-  currentWordIndex = 0;
-  hits = 0;
 }
 
 function openPopup() {
   popup.style.display = "block"; // Display the popup
   userInput.disabled = true;
   userInput.value = "";
-  timerDisplay.textContent = "20";
+  userInput.classList.remove("typo");
+  playAgainBtn.focus();
 }
 
 // Function to close the popup
 function closePopup() {
   popup.style.display = "none"; // Hide the popup
-  scoreDisplay.innerHTML = "Hits:0";
-  wordDisplay.innerText = "";
-  backgroundSound.pause();
+  scoreDisplay.textContent = "Hits: 0";
+  wordDisplay.textContent = "";
+  timerDisplay.textContent = GAME_SECONDS;
+  startBtn.focus();
 }
 
-// Event listener for start button
+//disable the input until a game starts
+userInput.disabled = true;
+updateHighScore();
+
+// Event listeners
 startBtn.addEventListener("click", startGame);
+playAgainBtn.addEventListener("click", startGame);
 closeBtn.addEventListener("click", closePopup);
+userInput.addEventListener("input", checkInput);
+popup.addEventListener("click", (e) => {
+  if (e.target === popup) closePopup();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && popup.style.display === "block") closePopup();
+});
+clearScoresBtn.addEventListener("click", () => {
+  if (confirm("Clear all saved scores?")) {
+    localStorage.removeItem(STORAGE_KEY);
+    updateHighScore();
+  }
+});

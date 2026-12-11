@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="author" content="Md Fahim Iftekhar" />
-    <meta name="description" content="Speed-typo" />
+    <meta name="description" content="SpeedTypo: a 20-second typing speed test with a top-10 score board." />
     <meta name="keywords" content="typing, speed, fast" />
     <title>Speed Typo</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -12,9 +12,6 @@
     <link
       href="https://fonts.googleapis.com/css2?family=Poppins:wght@100;200;300;400;500;600;700;800&display=swap"
       rel="stylesheet"
-    />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Merriweather:ital,wght@0,300;0,400;0,700;0,900;1,300;1,400;1,700;1,900&display=swap"
     />
     <link
       rel="stylesheet"
@@ -31,32 +28,45 @@
     <link rel="stylesheet" href="./assets/style/index.css" type="text/css" />
   </head>
   <body>
-    <div class="container">
-      <h1>SpeedTypo</h1>
-      <h2>Test your typing speed here</h2>
-      <div id="game-area">
-        <div id="timer">20</div>
-        <div id="word"></div>
-        <input
-          type="text"
-          id="user-input"
-          autocomplete="off"
-          placeholder="type your text here"
-        />
-        <button id="start-btn">Start</button>
-        <div id="score">Hits: 0</div>
-      </div>
-
-      <div id="popup" class="popup">
-        <div class="popup-content">
-          <span class="close" id="closePopup">&times;</span>
-          <p id="popup-date">Date:</p>
-          <p id="popup-hits"></p>
-          <p id="popup-percentage"></p>
+    <div class="layout">
+      <main class="container">
+        <h1>SpeedTypo</h1>
+        <h2>Test your typing speed here</h2>
+        <div id="game-area">
+          <div id="timer" aria-label="Seconds left">20</div>
+          <div id="word" aria-live="polite"></div>
+          <input
+            type="text"
+            id="user-input"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            aria-label="Type the word shown"
+            placeholder="press Start, then type the word"
+          />
+          <button id="start-btn">Start</button>
+          <div id="score">Hits: 0</div>
         </div>
-      </div>
+
+        <div id="popup" class="popup" role="dialog" aria-modal="true" aria-labelledby="popup-title">
+          <div class="popup-content">
+            <button class="close" id="closePopup" aria-label="Close">&times;</button>
+            <h3 id="popup-title">Time's up!</h3>
+            <p id="popup-date">Date:</p>
+            <p id="popup-hits"></p>
+            <p id="popup-wpm"></p>
+            <p id="popup-percentage"></p>
+            <button id="play-again-btn" class="play-again-btn">Play again</button>
+          </div>
+        </div>
+      </main>
+
+      <aside class="scores">
+        <h3>Top 10 scores</h3>
+        <ol id="highScoresList"></ol>
+        <button id="clear-scores-btn" class="clear-scores-btn">Clear scores</button>
+      </aside>
     </div>
-    <ul id="highScoresList"></ul>
 
     <script src="./assets/script/script.js" type="module"></script>
   </body>
